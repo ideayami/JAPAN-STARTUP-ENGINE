@@ -21,3 +21,16 @@ test('補助金実データが収録されている', () => {
   assert.equal(items.length, meta.count);
   assert.ok(items.every((s) => s.title && s.url.startsWith('https://www.jgrants-portal.go.jp/')));
 });
+test('支援制度検索の絞り込み・並び替え・締切表示がある', () => {
+  assert.match(main, /対象地域を選択/);
+  assert.match(main, /締切が近い順/);
+  assert.match(main, /締切まであと/);
+  assert.match(main, /さらに表示/);
+});
+test('相談・メンター窓口があり投資勧誘を行わない明示がある', () => {
+  assert.match(main, /相談・メンター窓口/);
+  assert.match(main, /投資勧誘・金融取引の仲介は行いません/);
+});
+test('地域から支援制度への連携リンクがある', () => {
+  assert.match(main, /#\/support\?area=/);
+});
