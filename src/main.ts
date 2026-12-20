@@ -4,7 +4,6 @@ const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app が見つかりません');
 
 const PREFECTURES = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
-const SUPPORT_TYPES = ['国の補助金','国の助成金','都道府県の支援制度','市区町村の支援制度','創業支援制度','設備投資支援','IT導入支援','研究開発支援','地域活性化支援','事業承継関連支援','雇用関連助成制度','創業融資情報'];
 
 const SOURCES = [
   { name: '中小企業庁', url: 'https://www.chusho.meti.go.jp/', note: '創業・中小企業支援情報' },
@@ -12,6 +11,54 @@ const SOURCES = [
   { name: '日本政策金融公庫', url: 'https://www.jfc.go.jp/', note: '創業融資・創業支援情報' },
   { name: 'jGrants', url: 'https://www.jgrants-portal.go.jp/', note: '補助金情報' },
 ];
+
+
+interface InfoCard { title: string; overview: string; confirmed: string; sourceName: string; sourceUrl: string }
+
+const GUIDE_CARDS: InfoCard[] = [
+  { title: '起業の始め方', overview: '漠然とした相談段階では、まず専門家と課題を整理することが第一歩と案内されています。国・都道府県・商工会議所等に専門家相談窓口（支援センター）が設置されています。', confirmed: '都道府県等中小企業支援センター、地域中小企業支援センター（全国約215か所）、シニアアドバイザーセンター（全国約120か所）等の相談窓口が案内されていること。', sourceName: '中小企業庁「創業・スタートアップ支援に関するよくある質問」', sourceUrl: 'https://www.chusho.meti.go.jp/faq/faq/faq04_sogyo.html' },
+  { title: '個人事業主と法人の違い', overview: '個人事業は開業届等の届出で始められ、法人は設立登記によって成立します。税務上の届出先・期限も形態で異なります。', confirmed: '個人は「個人事業の開業・廃業等届出書」、法人は「法人設立届出書」等の提出が必要なこと。株式会社は本店所在地で設立登記をすることによって成立すること。', sourceName: '国税庁「個人で事業を始めたとき／法人を設立したとき」・法務省「株式会社の設立手続」', sourceUrl: 'https://www.nta.go.jp/publication/pamph/koho/kurashi/html/07_3.htm' },
+  { title: '法人設立の基本情報', overview: '株式会社の設立では発起人が定款を作成し、設立時取締役等の調査終了日または発起人が定めた日の遅い日から2週間以内に設立登記をします。登記申請は書面またはオンラインでできます。', confirmed: '定款作成、設立登記の期限（2週間以内）、登記すべき事項（目的・商号・本店所在地・資本金の額等）、書面／オンライン申請が可能なこと。', sourceName: '法務省「株式会社の設立手続（発起設立）について」', sourceUrl: 'https://www.moj.go.jp/MINJI/minji06_00134.html' },
+  { title: '開業手続き情報', overview: '従業員を雇わずに個人事業を始める場合、税務署への開業届、都道府県税事務所と市町村への事業開始等申告書が基本です。従業員を雇用する場合は社会保険の手続きも必要です。', confirmed: '開業届は開業後1か月以内が目安として案内され、青色申告承認申請書は開業から2か月以内（1月1〜15日開業は3月15日まで）。地方自治体への申告名称・手続きは自治体で異なること。', sourceName: 'J-Net21（中小機構）「個人事業の開業手続き」', sourceUrl: 'https://j-net21.smrj.go.jp/startup/manual/list6/6-1-2.html' },
+  { title: '事業計画の作り方', overview: '創業計画書では創業の動機、経営者の略歴、取扱商品・サービス、必要な資金と調達方法、事業の見通し（売上・原価・経費・利益と計算根拠）等を整理します。', confirmed: '日本政策金融公庫の創業計画書様式が10項目で構成され、「必要な資金と調達方法」は合計を一致させること、売上高には計算根拠が求められること。', sourceName: '日本政策金融公庫「創業融資のご案内」・創業計画書様式', sourceUrl: 'https://www.jfc.go.jp/n/finance/search/01_sinkikaigyou_m.html' },
+  { title: '資金調達の基礎', overview: '創業融資の代表例として、日本政策金融公庫「新規開業・スタートアップ支援資金」があります。融資の可否は審査によります。', confirmed: '対象は新たに事業を始める方または事業開始後おおむね7年以内の方、資金使途は設備資金・運転資金、融資限度額7,200万円、返済期間は設備20年以内・運転10年以内（据置5年以内）。審査結果により希望に沿えない場合があること。', sourceName: '日本政策金融公庫「新規開業・スタートアップ支援資金」', sourceUrl: 'https://www.jfc.go.jp/n/finance/search/01_sinkikaigyou_m.html' },
+  { title: '補助金・助成金の基礎', overview: '補助金・助成金は府省庁・自治体が運営し、Jグランツで検索・オンライン申請ができます。申請提出にはGビズIDが必要です。', confirmed: 'Jグランツはデジタル庁運営で24時間365日申請可能、キーワード・条件・テーマで検索でき、利用は無料だが申請提出にGビズIDが必要なこと。', sourceName: 'デジタル庁「Jグランツ」・Jグランツ公式FAQ', sourceUrl: 'https://services.digital.go.jp/jgrants' },
+  { title: '税務・会計の基礎', overview: '開業・法人設立時は税務署への届出が必要で、青色申告を使う場合は承認申請書の期限があります。届出はe-Taxでオンライン提出もできます。', confirmed: '個人の開業届は開業年分の確定申告期限まで、青色申告承認申請は開業日により期限が異なること。開業届・法人設立届・青色申告承認申請等はe-Taxで提出できること。', sourceName: '国税庁「個人で事業を始めたとき／法人を設立したとき」', sourceUrl: 'https://www.nta.go.jp/publication/pamph/koho/kurashi/html/07_3.htm' },
+  { title: '社会保険・労務の基礎', overview: '労働者を1人でも雇用すれば原則として労働保険（労災保険・雇用保険）の加入手続きが必要です。まず労働基準監督署、次にハローワークで手続きします。', confirmed: '保険関係成立届は成立日から10日以内に労働基準監督署へ、雇用保険適用事業所設置届は設置日から10日以内に公共職業安定所へ提出すること。', sourceName: '厚生労働省（都道府県労働局）「労働保険制度について」', sourceUrl: 'https://jsite.mhlw.go.jp/shizuoka-roudoukyoku/hourei_seido_tetsuzuki/roudou_hoken/newpage_00036.html' },
+  { title: '知的財産・特許の基礎', overview: '商標は特許庁へ出願し審査を受け、登録査定後に登録料を納付して登録されることで商標権が発生します。指定商品・指定役務の記載が必要です。', confirmed: '商標登録願の作成・提出方法（インターネット・郵送・窓口）、出願料が必要なこと、商標権の存続期間は登録日から10年で更新可能なこと、各県の知財総合支援窓口で相談できること。', sourceName: '特許庁「商標チャンネル（テキスト版）」', sourceUrl: 'https://www.jpo.go.jp/toppage/movie/trademark_ch/txt_jp.html' },
+  { title: '契約・法務の基礎', overview: '取引先・販売先・仕入先・外注先との取引条件（回収・支払条件等）は事業計画でも整理が求められる項目です。個別の契約判断は専門家への相談が案内されています。', confirmed: '創業計画書に取引先・取引関係等（販売先・仕入先・外注先と回収・支払条件）の記載欄があること。経営課題別の公的相談窓口がJ-Net21に一覧化されていること。', sourceName: 'J-Net21「中小企業支援を行う公的機関一覧」', sourceUrl: 'https://j-net21.smrj.go.jp/kikan_contact.html' },
+  { title: 'マーケティングの基礎', overview: '起業マニュアルでは集客・販促（ネット集客、法人営業の基本等）が独立した場面として解説され、業種別開業ガイドも用意されています。', confirmed: 'J-Net21起業マニュアルが9つの場面（起業を知る〜業種別開業のヒント）で構成され、業種別開業ガイドが300種類以上あること。', sourceName: '中小機構「J-Net21起業マニュアル」紹介', sourceUrl: 'https://kikou.smrj.go.jp/shishi/tokushu/article09.html' },
+];
+
+const SUPPORT_CARDS: InfoCard[] = [
+  { title: '国の補助金', overview: '府省庁が運営する補助金はJグランツで受付中一覧・キーワード・条件・テーマ検索ができます。', confirmed: 'Jグランツはデジタル庁運営、24時間365日申請可能、申請提出にはGビズIDが必要。', sourceName: 'デジタル庁「Jグランツ」', sourceUrl: 'https://services.digital.go.jp/jgrants' },
+  { title: '国の助成金', overview: '雇用関係助成金は厚生労働省が一覧化しています。キャリアアップ助成金（正社員化コース等）など取組内容別に整理されています。', confirmed: '雇用関係助成金一覧に雇用調整助成金、特定求職者雇用開発助成金、キャリアアップ助成金等の分類とコースが掲載されていること。', sourceName: '厚生労働省「雇用関係助成金一覧」', sourceUrl: 'https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/koyou/kyufukin/index_00057.html' },
+  { title: '都道府県の支援制度', overview: '各都道府県には中小企業支援センターが設置され、身近な総合支援窓口として案内されています。地域の制度はミラサポplus・J-Net21でも横断検索できます。', confirmed: '中小企業支援センターは47都道府県と政令指定都市に設置されていること（地域別カードに各県のセンター名を掲載）。', sourceName: '中小企業庁「都道府県等中小企業支援センター等」', sourceUrl: 'https://www.chusho.meti.go.jp/soudan/todou_sien.html' },
+  { title: '市区町村の支援制度', overview: '産業競争力強化法に基づき、市区町村が民間の創業支援事業者と連携してワンストップ相談窓口・創業セミナー・コワーキング等の創業支援を実施し、国が計画を認定する仕組みがあります。', confirmed: '創業支援等事業計画の認定制度が2014年1月20日施行の産業競争力強化法に基づくこと。', sourceName: '中小企業庁「創業支援等事業計画について」', sourceUrl: 'https://www.chusho.meti.go.jp/keiei/chiiki/sougyo_keikaku.html' },
+  { title: '創業支援制度', overview: '創業相談は都道府県等中小企業支援センター、地域中小企業支援センター、シニアアドバイザーセンター等の公的窓口で受けられます。', confirmed: '地域中小企業支援センター全国約215か所、シニアアドバイザーセンター全国約120か所が案内されていること。', sourceName: '中小企業庁「創業・スタートアップ支援に関するよくある質問」', sourceUrl: 'https://www.chusho.meti.go.jp/faq/faq/faq04_sogyo.html' },
+  { title: '設備投資支援', overview: '設備資金は創業融資の資金使途に含まれます。補助金側の設備投資支援は制度ごとに公募要領で確認します。', confirmed: '新規開業・スタートアップ支援資金の使途に設備資金が含まれ、返済期間20年以内（据置5年以内）であること。', sourceName: '日本政策金融公庫「新規開業・スタートアップ支援資金」', sourceUrl: 'https://www.jfc.go.jp/n/finance/search/01_sinkikaigyou_m.html' },
+  { title: 'IT導入支援', overview: 'ITツール導入費用を補助する国の制度として、デジタル化・AI導入補助金（旧IT導入補助金）があります。対象ツール・枠・締切は公募回ごとに公式サイトで確認します。', confirmed: '中小企業・小規模事業者等のITツール導入費用の一部を補助する制度で、登録されたIT導入支援事業者と申請する仕組みであること。', sourceName: 'ミラサポplus（中小企業庁）補助金案内', sourceUrl: 'https://mirasapo-plus.go.jp/subsidy/ithojo/' },
+  { title: '研究開発支援', overview: '研究開発・新事業進出系の補助金は制度再編が続いており、名称と公募状況を公式サイトで確認してから進める必要があります。', confirmed: 'ミラサポplusに新事業進出・ものづくり商業サービス補助金等の制度が案内され、ものづくり補助金は公募終了と表示されていること。', sourceName: 'ミラサポplus（中小企業庁）', sourceUrl: 'https://mirasapo-plus.go.jp/' },
+  { title: '地域活性化支援', overview: '地域の創業促進は、市区町村と創業支援事業者の連携による創業支援等事業計画として国が認定する枠組みがあります。', confirmed: 'ワンストップ相談窓口・創業セミナー・コワーキング事業等が支援内容として挙げられていること。', sourceName: '中小企業庁「創業支援等事業計画について」', sourceUrl: 'https://www.chusho.meti.go.jp/keiei/chiiki/sougyo_keikaku.html' },
+  { title: '事業承継関連支援', overview: '事業承継・引継ぎ支援センターは全国47都道府県に設置された公的支援機関で、親族内承継・従業員承継・M&Aの相談に対応します。', confirmed: 'センターが47都道府県に設置され、承継前の相談から成約まで専門家・金融機関等と連携して支援すること。', sourceName: '中小企業庁「事業承継を実施する」', sourceUrl: 'https://www.chusho.meti.go.jp/zaimu/shoukei/implement_business_succession.html' },
+  { title: '雇用関連助成制度', overview: '人を雇う・育てる取組への助成金は厚生労働省「雇用関係助成金一覧」で取組内容別・対象者別に確認できます。', confirmed: 'キャリアアップ助成金（正社員化・賃金規定等改定等）、雇用調整助成金等のコースが一覧掲載されていること。', sourceName: '厚生労働省「雇用関係助成金一覧」', sourceUrl: 'https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/koyou/kyufukin/index_00057.html' },
+  { title: '創業融資情報', overview: '日本政策金融公庫の新規開業・スタートアップ支援資金が代表的な創業融資です。適正な事業計画の策定と遂行能力が要件とされます。', confirmed: '対象は新たに事業を始める方または事業開始後おおむね7年以内、限度額7,200万円、設備20年以内・運転10年以内。審査により希望に沿えない場合があること。', sourceName: '日本政策金融公庫「新規開業・スタートアップ支援資金」', sourceUrl: 'https://www.jfc.go.jp/n/finance/search/01_sinkikaigyou_m.html' },
+];
+
+const REGION_CENTERS: Record<string, string> = {
+  '北海道': '（公財）北海道中小企業総合支援センター', '青森県': '（公財）21あおもり産業総合支援センター', '岩手県': '（公財）いわて産業振興センター', '宮城県': '（公財）みやぎ産業振興機構', '秋田県': '（公財）あきた企業活性化センター', '山形県': '（公財）山形県企業振興公社', '福島県': '（公財）福島県産業振興センター', '茨城県': '（公財）いばらき中小企業グローバル推進機構', '栃木県': '（公財）栃木県産業振興センター', '群馬県': '（公財）群馬県産業支援機構', '埼玉県': '（公財）埼玉県産業振興公社', '千葉県': '（公財）千葉県産業振興センター', '東京都': '（公財）東京都中小企業振興公社', '神奈川県': '（公財）神奈川産業振興センター', '新潟県': '（公財）にいがた産業創造機構', '富山県': '（公財）富山県新世紀産業機構', '石川県': '（公財）石川県産業創出支援機構', '福井県': '（公財）ふくい産業支援センター', '山梨県': '（公財）やまなし産業支援機構', '長野県': '（公財）長野県産業振興機構', '岐阜県': '（公財）岐阜県産業経済振興センター', '静岡県': '（公財）静岡県産業振興財団', '愛知県': '（公財）あいち産業振興機構', '三重県': '（公財）三重県産業支援センター', '滋賀県': '（公財）滋賀県産業支援プラザ', '京都府': '（公財）京都産業21', '大阪府': '（公財）大阪産業局', '兵庫県': '（公財）ひょうご産業活性化センター', '奈良県': '（公財）奈良県地域産業振興センター', '和歌山県': '（公財）わかやま産業振興財団', '鳥取県': '（公財）鳥取県産業振興機構', '島根県': '（公財）しまね産業振興財団', '岡山県': '（公財）岡山県産業振興財団', '広島県': '（公財）ひろしま産業振興機構', '山口県': '（公財）やまぐち産業振興財団', '徳島県': '（公財）とくしま産業振興機構', '香川県': '（公財）かがわ産業支援財団', '愛媛県': '（公財）えひめ産業振興財団', '高知県': '（公財）高知県産業振興センター', '福岡県': '（公財）福岡県中小企業振興センター', '佐賀県': '（公財）佐賀県産業振興機構', '長崎県': '（公財）長崎県産業振興財団', '熊本県': '（公財）くまもと産業支援財団', '大分県': '（公財）大分県産業創造機構', '宮崎県': '（公財）宮崎県産業振興機構', '鹿児島県': '（公財）かごしま産業支援センター', '沖縄県': '（公財）沖縄県産業振興公社',
+};
+
+function infoCard(item: InfoCard): HTMLElement {
+  const card = el('article', 'card');
+  const link = el('a', 'button secondary', '公式ページを開く');
+  link.href = item.sourceUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
+  card.append(el('h3', '', item.title), el('p', '', item.overview),
+    el('p', '', `確認した内容：${item.confirmed}`),
+    el('p', 'meta', `出典：${item.sourceName}（${item.sourceUrl}）／確認日：2026-12-20／確認状態：公式情報で確認`),
+    link);
+  return card;
+}
 
 interface Idea { title: string; problem: string; customer: string; value: string; status: string }
 
@@ -97,13 +144,8 @@ function renderHome(): void {
 function renderGuide(): void {
   const page = el('section', '');
   page.append(el('h1', '', '起業情報ポータル'), notice());
-  const topics = ['起業の始め方','個人事業主と法人の違い','法人設立の基本情報','開業手続き情報','事業計画の作り方','資金調達の基礎','補助金・助成金の基礎','税務・会計の基礎','社会保険・労務の基礎','知的財産・特許の基礎','契約・法務の基礎','マーケティングの基礎'];
   const grid = el('div', 'card-grid');
-  for (const topic of topics) {
-    const card = el('article', 'card');
-    card.append(el('h3', '', topic), el('p', '', '詳細は公式情報で確認してください。'), el('p', 'meta', '出典：公的情報へのリンク（データソース参照）／更新日：未取得'));
-    grid.append(card);
-  }
+  for (const item of GUIDE_CARDS) grid.append(infoCard(item));
   page.append(grid, sourceCards());
   root.replaceChildren(page);
 }
@@ -182,20 +224,17 @@ function renderPlan(): void {
 function renderSupport(): void {
   const page = el('section', '');
   page.append(el('h1', '', '補助金・助成金検索'), notice(),
-    el('p', '', '制度の詳細・募集期間・申請方法は公式情報で確認してください。募集終了した制度を現行制度として表示しません。公的データの自動取得は利用条件確認後に段階実装します。'));
+    el('p', '', '各分類の概要と公式の確認先を掲載しています。個別制度の募集期間・対象者・補助率は公募回ごとに変わるため、申請前に公式の公募要領で確認してください。募集終了した制度を現行制度として表示しません。'));
   const grid = el('div', 'card-grid');
-  for (const type of SUPPORT_TYPES) {
-    const card = el('article', 'card');
-    card.append(el('h3', '', type), el('p', '', '制度情報：未取得（公式ページで確認）'));
-    grid.append(card);
-  }
+  for (const item of SUPPORT_CARDS) grid.append(infoCard(item));
   page.append(grid, sourceCards());
   root.replaceChildren(page);
 }
 
 function renderRegions(): void {
   const page = el('section', '');
-  page.append(el('h1', '', '地域別起業情報'), notice());
+  page.append(el('h1', '', '地域別起業情報'), notice(),
+    el('p', '', '各都道府県の中小企業支援センター（中小企業庁公表）と、47都道府県に設置された無料の経営相談所「よろず支援拠点」が地域の相談窓口です。県・市区町村独自制度の募集状況は随時変わるため未確認とし、公式ページで確認してください。'));
   const search = el('input', 'input');
   search.placeholder = '都道府県名で検索';
   search.setAttribute('aria-label', '都道府県名で検索');
@@ -203,9 +242,13 @@ function renderRegions(): void {
   const draw = () => {
     list.replaceChildren();
     for (const pref of PREFECTURES.filter((p) => p.includes(search.value.trim()))) {
-      const card = el('article', 'card');
-      card.append(el('h3', '', pref), el('p', '', '創業支援情報：未取得（自治体公式ページで確認）'));
-      list.append(card);
+      list.append(infoCard({
+        title: pref,
+        overview: `都道府県等中小企業支援センター：${REGION_CENTERS[pref] ?? '中小企業庁一覧で確認'}。あわせて${pref}よろず支援拠点（国が47都道府県に設置する無料の経営相談所）でも創業・経営相談ができます。`,
+        confirmed: '中小企業庁「都道府県等中小企業支援センター等」一覧に当該センター名が掲載されていること。よろず支援拠点が47都道府県に設置されていること。',
+        sourceName: '中小企業庁「都道府県等中小企業支援センター等」',
+        sourceUrl: 'https://www.chusho.meti.go.jp/soudan/todou_sien.html',
+      }));
     }
     if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
   };
