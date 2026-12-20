@@ -80,6 +80,7 @@ app.innerHTML = `
         <a href="#/plan">事業計画</a>
         <a href="#/support">支援制度</a>
         <a href="#/regions">地域別</a>
+        <a href="#/mentors">相談・メンター窓口</a>
         <a href="#/data">実データ</a>
         <a href="#/sources">データソース</a>
         <a href="#/about">運用方針</a>
@@ -128,6 +129,7 @@ function renderHome(): void {
     ['事業計画作成支援', '事業計画を保存（このブラウザ内・非公開）', '#/plan'],
     ['補助金・助成金検索', '創業支援制度の分類', '#/support'],
     ['地域別起業情報', '47都道府県の起業情報', '#/regions'],
+    ['相談・メンター窓口', '公的な無料相談窓口の案内（投資勧誘は行いません）', '#/mentors'],
     ['データソース', '公的情報源と利用条件', '#/sources'],
   ];
   for (const [title, text, href] of cards) {
@@ -138,7 +140,28 @@ function renderHome(): void {
     grid.append(card);
   }
   page.append(grid);
+  const dash = el('section', '');
+  dash.append(el('h2', '', '受付中の支援制度（締切が近い順）'));
+  const dashStatus = el('p', '', 'データを読み込んでいます…');
+  dash.append(dashStatus);
+  page.append(dash);
   root.replaceChildren(page);
+  void loadHomeDashboard(dash, dashStatus);
+}
+
+async function loadHomeDashboard(section: HTMLElement, status: HTMLElement): Promise<void> {
+  try {
+    const data = await fetchSubsidies();
+    const open = data.items.filter((x) => x.open).sort((a, b) => (a.end ?? '9999').localeCompare(b.end ?? '9999'));
+    status.textContent = `出典：${data.source}／取得日：${data.fetchedAt}／収録${data.count.toLocaleString()}件（うち受付中${data.openCount.toLocaleString()}件）。受付状況は取得時点の情報です。`;
+    const grid = el('div', 'card-grid');
+    for (const item of open.slice(0, 6)) grid.append(subsidyCard(item, data.fetchedAt));
+    const more = el('a', 'button secondary', '支援制度を検索する');
+    more.href = '#/support';
+    section.append(grid, more);
+  } catch {
+    status.textContent = '補助金データの読み込みに失敗しました（未取得）。';
+  }
 }
 
 function renderGuide(): void {
@@ -240,57 +263,119 @@ function renderSupport(): void {
 interface Subsidy { id: string; title: string; area: string | null; employees: string | null; maxLimit: number | null; start: string | null; end: string | null; open: boolean; keyword: string; url: string }
 interface SubsidyData { source: string; sourceUrl: string; fetchedAt: string; license: string; note: string; count: number; openCount: number; chunks: string[]; items: Subsidy[] }
 
+async function fetchSubsidies(): Promise<SubsidyData> {
+  const res = await fetch('data/subsidies.json');
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = (await res.json()) as SubsidyData;
+  data.items = [];
+  for (const chunk of data.chunks) {
+    const cres = await fetch(`data/${chunk}`);
+    if (!cres.ok) throw new Error(`HTTP ${cres.status}`);
+    data.items.push(...((await cres.json()) as { items: Subsidy[] }).items);
+  }
+  return data;
+}
+
+function daysUntil(end: string | null): number | null {
+  if (!end) return null;
+  const diff = new Date(end).getTime() - Date.now();
+  return Math.ceil(diff / 86400000);
+}
+
+function subsidyCard(s: Subsidy, fetchedAt: string): HTMLElement {
+  const card = el('article', 'card');
+  const link = el('a', 'button secondary', '公式ページを開く');
+  link.href = s.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+  const days = daysUntil(s.end);
+  const deadline = !s.open ? '受付終了・予定'
+    : days === null ? '締切未掲載'
+    : days < 0 ? '締切日を過ぎています（取得時点では受付中。公式ページで確認してください）'
+    : days === 0 ? '本日締切（要公式確認）'
+    : `締切まであと${days}日${days <= 30 ? '（締切間近）' : ''}`;
+  card.append(el('h3', '', s.title),
+    el('p', '', `対象地域：${s.area ?? '未掲載'}／対象従業員数：${s.employees ?? '未掲載'}`),
+    el('p', '', `補助上限額：${s.maxLimit === null ? '未掲載' : `${s.maxLimit.toLocaleString()}円`}`),
+    el('p', 'meta', `受付：${s.open ? '受付中' : '受付終了・予定'}（${s.start ? s.start.slice(0, 10) : '未掲載'}〜${s.end ? s.end.slice(0, 10) : '未掲載'}）／${deadline}`),
+    el('p', 'meta', `検索キーワード：${s.keyword}／出典：Jグランツ／取得日：${fetchedAt}／対象者・適用条件の詳細は公募要領で確認してください`),
+    link);
+  return card;
+}
+
 async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise<void> {
   let data: SubsidyData;
   try {
-    const res = await fetch('data/subsidies.json');
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    data = (await res.json()) as SubsidyData;
-    data.items = [];
-    for (const chunk of data.chunks) {
-      const cres = await fetch(`data/${chunk}`);
-      if (!cres.ok) throw new Error(`HTTP ${cres.status}`);
-      data.items.push(...((await cres.json()) as { items: Subsidy[] }).items);
-    }
+    data = await fetchSubsidies();
   } catch {
     status.textContent = '補助金データの読み込みに失敗しました（未取得）。時間をおいて再読み込みしてください。';
     return;
   }
   status.textContent = `出典：${data.source}（${data.sourceUrl}）／取得日：${data.fetchedAt}／利用条件：${data.license}／収録：${data.count.toLocaleString()}件（うち受付中${data.openCount.toLocaleString()}件）。${data.note}`;
+  const params = new URLSearchParams(location.hash.split('?')[1] ?? '');
   const search = el('input', 'input');
-  search.placeholder = '制度名・地域で検索';
-  search.setAttribute('aria-label', '制度名・地域で検索');
+  search.placeholder = '制度名で検索';
+  search.setAttribute('aria-label', '制度名で検索');
+  const areaSelect = el('select', 'input');
+  areaSelect.setAttribute('aria-label', '対象地域を選択');
+  for (const a of ['すべての地域', '全国', ...PREFECTURES]) {
+    const opt = el('option', '', a); opt.value = a; areaSelect.append(opt);
+  }
+  const initialArea = params.get('area');
+  if (initialArea && (initialArea === '全国' || PREFECTURES.includes(initialArea))) areaSelect.value = initialArea;
+  const keywordSelect = el('select', 'input');
+  keywordSelect.setAttribute('aria-label', 'キーワード分類を選択');
+  for (const k of ['すべての分類', ...Array.from(new Set(data.items.map((x) => x.keyword))).sort()]) {
+    const opt = el('option', '', k); opt.value = k; keywordSelect.append(opt);
+  }
+  const empSelect = el('select', 'input');
+  empSelect.setAttribute('aria-label', '対象従業員数を選択');
+  for (const e of ['すべての従業員数', ...Array.from(new Set(data.items.map((x) => x.employees).filter((x): x is string => !!x))).sort()]) {
+    const opt = el('option', '', e); opt.value = e; empSelect.append(opt);
+  }
+  const sortSelect = el('select', 'input');
+  sortSelect.setAttribute('aria-label', '並び順を選択');
+  for (const [v, label] of [['deadline', '締切が近い順'], ['limit', '補助上限額が高い順'], ['start', '受付開始が新しい順']] as Array<[string, string]>) {
+    const opt = el('option', '', label); opt.value = v; sortSelect.append(opt);
+  }
   const openOnly = el('input', '');
   openOnly.type = 'checkbox'; openOnly.checked = true;
   const openLabel = el('label', '', '受付中のみ表示');
   openLabel.prepend(openOnly);
   const controls = el('div', 'row');
-  controls.append(search, openLabel);
+  controls.append(search, areaSelect, keywordSelect, empSelect, sortSelect, openLabel);
   const list = el('div', 'card-grid');
   const count = el('p', 'meta');
-  const fmtDate = (v: string | null): string => (v ? v.slice(0, 10) : '未掲載');
-  const draw = (): void => {
+  const moreBtn = el('button', 'button secondary', 'さらに表示');
+  moreBtn.type = 'button';
+  let shown = 30;
+  const filteredItems = (): Subsidy[] => {
     const q = search.value.trim();
-    const filtered = data.items.filter((s) => (!openOnly.checked || s.open) && (!q || s.title.includes(q) || (s.area ?? '').includes(q)));
-    count.textContent = `${filtered.length.toLocaleString()}件を表示（上限100件）`;
-    list.replaceChildren();
-    for (const s of filtered.slice(0, 100)) {
-      const card = el('article', 'card');
-      const link = el('a', 'button secondary', '公式ページを開く');
-      link.href = s.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-      card.append(el('h3', '', s.title),
-        el('p', '', `対象地域：${s.area ?? '未掲載'}／対象従業員数：${s.employees ?? '未掲載'}`),
-        el('p', '', `補助上限額：${s.maxLimit === null ? '未掲載' : `${s.maxLimit.toLocaleString()}円`}`),
-        el('p', 'meta', `受付：${s.open ? '受付中' : '受付終了・予定'}（${fmtDate(s.start)}〜${fmtDate(s.end)}）／検索キーワード：${s.keyword}／出典：Jグランツ／取得日：${data.fetchedAt}`),
-        link);
-      list.append(card);
-    }
-    if (!list.children.length) list.append(el('p', '', '該当する制度がありません。'));
+    const area = areaSelect.value;
+    const filtered = data.items.filter((x) =>
+      (!openOnly.checked || x.open)
+      && (!q || x.title.includes(q))
+      && (area === 'すべての地域' || (x.area ?? '').split(' / ').includes(area))
+      && (keywordSelect.value === 'すべての分類' || x.keyword === keywordSelect.value)
+      && (empSelect.value === 'すべての従業員数' || x.employees === empSelect.value));
+    if (sortSelect.value === 'limit') filtered.sort((a, b) => (b.maxLimit ?? -1) - (a.maxLimit ?? -1));
+    else if (sortSelect.value === 'start') filtered.sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''));
+    else filtered.sort((a, b) => (a.end ?? '9999').localeCompare(b.end ?? '9999'));
+    return filtered;
   };
-  search.addEventListener('input', draw);
-  openOnly.addEventListener('change', draw);
+  const draw = (): void => {
+    const filtered = filteredItems();
+    count.textContent = `該当${filtered.length.toLocaleString()}件中 ${Math.min(shown, filtered.length).toLocaleString()}件を表示`;
+    list.replaceChildren();
+    for (const item of filtered.slice(0, shown)) list.append(subsidyCard(item, data.fetchedAt));
+    if (!list.children.length) list.append(el('p', '', '該当する制度がありません。条件を変えてお試しください。'));
+    moreBtn.style.display = filtered.length > shown ? '' : 'none';
+  };
+  const reset = (): void => { shown = 30; draw(); };
+  search.addEventListener('input', reset);
+  for (const c of [areaSelect, keywordSelect, empSelect, sortSelect]) c.addEventListener('change', reset);
+  openOnly.addEventListener('change', reset);
+  moreBtn.addEventListener('click', () => { shown += 30; draw(); });
   draw();
-  section.append(controls, count, list);
+  section.append(controls, count, list, moreBtn);
 }
 
 function renderRegions(): void {
@@ -304,19 +389,44 @@ function renderRegions(): void {
   const draw = () => {
     list.replaceChildren();
     for (const pref of PREFECTURES.filter((p) => p.includes(search.value.trim()))) {
-      list.append(infoCard({
+      const card = infoCard({
         title: pref,
         overview: `都道府県等中小企業支援センター：${REGION_CENTERS[pref] ?? '中小企業庁一覧で確認'}。あわせて${pref}よろず支援拠点（国が47都道府県に設置する無料の経営相談所）でも創業・経営相談ができます。`,
         confirmed: '中小企業庁「都道府県等中小企業支援センター等」一覧に当該センター名が掲載されていること。よろず支援拠点が47都道府県に設置されていること。',
         sourceName: '中小企業庁「都道府県等中小企業支援センター等」',
         sourceUrl: 'https://www.chusho.meti.go.jp/soudan/todou_sien.html',
-      }));
+      });
+      const subLink = el('a', 'button secondary', `${pref}が対象の支援制度を見る`);
+      subLink.href = `#/support?area=${encodeURIComponent(pref)}`;
+      card.append(subLink);
+      list.append(card);
     }
     if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
   };
   search.addEventListener('input', draw);
   draw();
   page.append(search, list);
+  root.replaceChildren(page);
+}
+
+const MENTOR_CARDS: InfoCard[] = [
+  { title: 'よろず支援拠点（無料の経営相談所）', overview: '国が47都道府県に設置する無料の経営相談所です。創業・経営の悩みを専門家に相談できます。', confirmed: 'よろず支援拠点が47都道府県に設置されていること。', sourceName: '中小企業庁「都道府県等中小企業支援センター等」', sourceUrl: 'https://www.chusho.meti.go.jp/soudan/todou_sien.html' },
+  { title: '都道府県等中小企業支援センター', overview: '各都道府県・政令指定都市の身近な総合支援窓口です。地域別ページに各県のセンター名を掲載しています。', confirmed: '中小企業支援センターは47都道府県と政令指定都市に設置されていること。', sourceName: '中小企業庁「都道府県等中小企業支援センター等」', sourceUrl: 'https://www.chusho.meti.go.jp/soudan/todou_sien.html' },
+  { title: '創業相談窓口（支援センター等）', overview: '漠然とした相談段階では、まず専門家と課題を整理することが第一歩と案内されています。', confirmed: '地域中小企業支援センター（全国約215か所）、シニアアドバイザーセンター（全国約120か所）等が案内されていること。', sourceName: '中小企業庁「創業・スタートアップ支援に関するよくある質問」', sourceUrl: 'https://www.chusho.meti.go.jp/faq/faq/faq04_sogyo.html' },
+  { title: 'J-Net21（中小機構）', overview: '起業マニュアル（9つの場面）や業種別開業ガイド（300種類以上）、公的機関一覧を掲載する中小機構の支援情報サイトです。', confirmed: '起業マニュアルが9つの場面で構成され、業種別開業ガイドが300種類以上あること。', sourceName: '中小機構「J-Net21起業マニュアル」紹介', sourceUrl: 'https://kikou.smrj.go.jp/shishi/tokushu/article09.html' },
+  { title: '事業承継・引継ぎ支援センター', overview: '全国47都道府県に設置された公的支援機関で、親族内承継・従業員承継・M&Aの相談に対応します。', confirmed: 'センターが47都道府県に設置され、承継前の相談から成約まで連携支援すること。', sourceName: '中小企業庁「事業承継を実施する」', sourceUrl: 'https://www.chusho.meti.go.jp/zaimu/shoukei/implement_business_succession.html' },
+  { title: '日本政策金融公庫の創業支援', overview: '創業融資の相談・創業計画書の様式が案内されています。融資の可否は審査によります。', confirmed: '新規開業・スタートアップ支援資金の対象・限度額・返済期間が案内され、審査により希望に沿えない場合があること。', sourceName: '日本政策金融公庫「新規開業・スタートアップ支援資金」', sourceUrl: 'https://www.jfc.go.jp/n/finance/search/01_sinkikaigyou_m.html' },
+];
+
+function renderMentors(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '相談・メンター窓口'), notice(),
+    el('p', '', '公的な無料相談窓口を案内します。個人の投資家・メンターの掲載や投資勧誘・金融取引の仲介は行いません（法的確認と本人の同意が整うまで実装しません）。投資・融資の実行を保証するものではありません。'));
+  const grid = el('div', 'card-grid');
+  for (const item of MENTOR_CARDS) grid.append(infoCard(item));
+  const regionLink = el('a', 'button secondary', '地域別の窓口を見る');
+  regionLink.href = '#/regions';
+  page.append(grid, regionLink);
   root.replaceChildren(page);
 }
 
@@ -429,6 +539,7 @@ function route(): void {
   else if (hash.startsWith('#/support')) renderSupport();
   else if (hash.startsWith('#/regions')) renderRegions();
   else if (hash.startsWith('#/data')) void renderData();
+  else if (hash.startsWith('#/mentors')) renderMentors();
   else if (hash.startsWith('#/sources')) renderSources();
   else if (hash.startsWith('#/about')) renderAbout();
   else renderHome();
