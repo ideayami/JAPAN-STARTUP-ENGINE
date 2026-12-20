@@ -228,7 +228,69 @@ function renderSupport(): void {
   const grid = el('div', 'card-grid');
   for (const item of SUPPORT_CARDS) grid.append(infoCard(item));
   page.append(grid, sourceCards());
+  const subSection = el('section', '');
+  subSection.append(el('h2', '', '創業・起業関連の補助金・助成金（実データ）'));
+  const subStatus = el('p', '', 'データを読み込んでいます…');
+  subSection.append(subStatus);
+  page.append(subSection);
   root.replaceChildren(page);
+  void loadSubsidies(subSection, subStatus);
+}
+
+interface Subsidy { id: string; title: string; area: string | null; employees: string | null; maxLimit: number | null; start: string | null; end: string | null; open: boolean; keyword: string; url: string }
+interface SubsidyData { source: string; sourceUrl: string; fetchedAt: string; license: string; note: string; count: number; openCount: number; chunks: string[]; items: Subsidy[] }
+
+async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise<void> {
+  let data: SubsidyData;
+  try {
+    const res = await fetch('data/subsidies.json');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = (await res.json()) as SubsidyData;
+    data.items = [];
+    for (const chunk of data.chunks) {
+      const cres = await fetch(`data/${chunk}`);
+      if (!cres.ok) throw new Error(`HTTP ${cres.status}`);
+      data.items.push(...((await cres.json()) as { items: Subsidy[] }).items);
+    }
+  } catch {
+    status.textContent = '補助金データの読み込みに失敗しました（未取得）。時間をおいて再読み込みしてください。';
+    return;
+  }
+  status.textContent = `出典：${data.source}（${data.sourceUrl}）／取得日：${data.fetchedAt}／利用条件：${data.license}／収録：${data.count.toLocaleString()}件（うち受付中${data.openCount.toLocaleString()}件）。${data.note}`;
+  const search = el('input', 'input');
+  search.placeholder = '制度名・地域で検索';
+  search.setAttribute('aria-label', '制度名・地域で検索');
+  const openOnly = el('input', '');
+  openOnly.type = 'checkbox'; openOnly.checked = true;
+  const openLabel = el('label', '', '受付中のみ表示');
+  openLabel.prepend(openOnly);
+  const controls = el('div', 'row');
+  controls.append(search, openLabel);
+  const list = el('div', 'card-grid');
+  const count = el('p', 'meta');
+  const fmtDate = (v: string | null): string => (v ? v.slice(0, 10) : '未掲載');
+  const draw = (): void => {
+    const q = search.value.trim();
+    const filtered = data.items.filter((s) => (!openOnly.checked || s.open) && (!q || s.title.includes(q) || (s.area ?? '').includes(q)));
+    count.textContent = `${filtered.length.toLocaleString()}件を表示（上限100件）`;
+    list.replaceChildren();
+    for (const s of filtered.slice(0, 100)) {
+      const card = el('article', 'card');
+      const link = el('a', 'button secondary', '公式ページを開く');
+      link.href = s.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      card.append(el('h3', '', s.title),
+        el('p', '', `対象地域：${s.area ?? '未掲載'}／対象従業員数：${s.employees ?? '未掲載'}`),
+        el('p', '', `補助上限額：${s.maxLimit === null ? '未掲載' : `${s.maxLimit.toLocaleString()}円`}`),
+        el('p', 'meta', `受付：${s.open ? '受付中' : '受付終了・予定'}（${fmtDate(s.start)}〜${fmtDate(s.end)}）／検索キーワード：${s.keyword}／出典：Jグランツ／取得日：${data.fetchedAt}`),
+        link);
+      list.append(card);
+    }
+    if (!list.children.length) list.append(el('p', '', '該当する制度がありません。'));
+  };
+  search.addEventListener('input', draw);
+  openOnly.addEventListener('change', draw);
+  draw();
+  section.append(controls, count, list);
 }
 
 function renderRegions(): void {
