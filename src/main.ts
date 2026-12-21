@@ -260,7 +260,7 @@ function renderSupport(): void {
   void loadSubsidies(subSection, subStatus);
 }
 
-interface Subsidy { id: string; title: string; area: string | null; employees: string | null; maxLimit: number | null; start: string | null; end: string | null; open: boolean; keyword: string; url: string }
+interface Subsidy { id: string; title: string; institution?: string | null; area: string | null; employees: string | null; maxLimit: number | null; start: string | null; end: string | null; open: boolean; keyword: string; url: string }
 interface SubsidyData { source: string; sourceUrl: string; fetchedAt: string; license: string; note: string; count: number; openCount: number; chunks: string[]; items: Subsidy[] }
 
 async function fetchSubsidies(): Promise<SubsidyData> {
@@ -293,7 +293,7 @@ function subsidyCard(s: Subsidy, fetchedAt: string): HTMLElement {
     : days === 0 ? '本日締切（要公式確認）'
     : `締切まであと${days}日${days <= 30 ? '（締切間近）' : ''}`;
   card.append(el('h3', '', s.title),
-    el('p', '', `対象地域：${s.area ?? '未掲載'}／対象従業員数：${s.employees ?? '未掲載'}`),
+    el('p', '', `実施機関：${s.institution ?? '未掲載'}／対象地域：${s.area ?? '未掲載'}／対象従業員数：${s.employees ?? '未掲載'}`),
     el('p', '', `補助上限額：${s.maxLimit === null ? '未掲載' : `${s.maxLimit.toLocaleString()}円`}`),
     el('p', 'meta', `受付：${s.open ? '受付中' : '受付終了・予定'}（${s.start ? s.start.slice(0, 10) : '未掲載'}〜${s.end ? s.end.slice(0, 10) : '未掲載'}）／${deadline}`),
     el('p', 'meta', `検索キーワード：${s.keyword}／出典：Jグランツ／取得日：${fetchedAt}／対象者・適用条件の詳細は公募要領で確認してください`),
@@ -340,8 +340,14 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
   openOnly.type = 'checkbox'; openOnly.checked = true;
   const openLabel = el('label', '', '受付中のみ表示');
   openLabel.prepend(openOnly);
+  const soonOnly = el('input', '');
+  soonOnly.type = 'checkbox';
+  const soonLabel = el('label', '', '締切30日以内のみ');
+  soonLabel.prepend(soonOnly);
+  const csvBtn = el('button', 'button secondary', '絞り込み結果をCSVで保存（出典付き）');
+  csvBtn.type = 'button';
   const controls = el('div', 'row');
-  controls.append(search, areaSelect, keywordSelect, empSelect, sortSelect, openLabel);
+  controls.append(search, areaSelect, keywordSelect, empSelect, sortSelect, openLabel, soonLabel, csvBtn);
   const list = el('div', 'card-grid');
   const count = el('p', 'meta');
   const moreBtn = el('button', 'button secondary', 'さらに表示');
@@ -352,6 +358,7 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
     const area = areaSelect.value;
     const filtered = data.items.filter((x) =>
       (!openOnly.checked || x.open)
+      && (!soonOnly.checked || (x.open && daysUntil(x.end) !== null && daysUntil(x.end)! >= 0 && daysUntil(x.end)! <= 30))
       && (!q || x.title.includes(q))
       && (area === 'すべての地域' || (x.area ?? '').split(' / ').includes(area))
       && (keywordSelect.value === 'すべての分類' || x.keyword === keywordSelect.value)
@@ -373,6 +380,15 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
   search.addEventListener('input', reset);
   for (const c of [areaSelect, keywordSelect, empSelect, sortSelect]) c.addEventListener('change', reset);
   openOnly.addEventListener('change', reset);
+  soonOnly.addEventListener('change', reset);
+  csvBtn.addEventListener('click', () => {
+    const esc = (v: string | number | null | undefined): string => `"${String(v ?? '').replaceAll('"', '""')}"`;
+    const rows = [['制度名', '実施機関', '対象地域', '対象従業員数', '補助上限額（円）', '受付開始', '受付終了', '受付状況（取得日時点）', '出典', '取得日', '公式URL'].map(esc).join(',')];
+    for (const x of filteredItems()) rows.push([x.title, x.institution ?? '未掲載', x.area ?? '未掲載', x.employees ?? '未掲載', x.maxLimit ?? '未掲載', x.start?.slice(0, 10) ?? '未掲載', x.end?.slice(0, 10) ?? '未掲載', x.open ? '受付中' : '受付終了・予定', 'Jグランツ（デジタル庁）', data.fetchedAt, x.url].map(esc).join(','));
+    const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv' });
+    const a = el('a', ''); a.href = URL.createObjectURL(blob); a.download = 'startup-support.csv'; a.click();
+    URL.revokeObjectURL(a.href);
+  });
   moreBtn.addEventListener('click', () => { shown += 30; draw(); });
   draw();
   section.append(controls, count, list, moreBtn);

@@ -15,7 +15,7 @@ test('公開サイトにGit情報がない', () => {
 });
 test('補助金実データが収録されている', () => {
   const meta = JSON.parse(readFileSync(new URL('../public/data/subsidies.json', import.meta.url), 'utf8'));
-  assert.equal(meta.fetchedAt, '2026-12-20');
+  assert.ok(meta.fetchedAt >= '2026-12-21');
   assert.ok(meta.count > 0 && meta.openCount > 0);
   const items = meta.chunks.flatMap((c) => JSON.parse(readFileSync(new URL(`../public/data/${c}`, import.meta.url), 'utf8')).items);
   assert.equal(items.length, meta.count);
@@ -33,4 +33,10 @@ test('相談・メンター窓口があり投資勧誘を行わない明示が�
 });
 test('地域から支援制度への連携リンクがある', () => {
   assert.match(main, /#\/support\?area=/);
+});
+
+test('支援制度の実施機関・締切30日以内・CSV保存がある', () => {
+  assert.match(main, /実施機関/);
+  assert.match(main, /締切30日以内のみ/);
+  assert.match(main, /絞り込み結果をCSVで保存（出典付き）/);
 });
