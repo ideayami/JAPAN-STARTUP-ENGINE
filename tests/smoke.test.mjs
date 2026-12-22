@@ -48,3 +48,12 @@ test('お気に入り保存とイベント・セミナー案内がある', () =>
   assert.match(main, /j-net21\.smrj\.go\.jp\/snavi2\/results\.php/);
   assert.match(main, /direct\.jfc\.go\.jp\/w112_SeminarApply/);
 });
+
+test('補助上限額フィルタ・条件クリア・事業計画自己点検がある', () => {
+  assert.match(main, /補助上限額100万円以上/);
+  assert.match(main, /補助上限額が未掲載の制度は除外/);
+  assert.match(main, /条件をクリア/);
+  assert.match(main, /事業計画の自己点検チェック/);
+  assert.match(main, /plan-checks/);
+  assert.match(main, /採択や事業成功を保証するものではありません/);
+});
