@@ -81,6 +81,7 @@ app.innerHTML = `
         <a href="#/support">支援制度</a>
         <a href="#/regions">地域別</a>
         <a href="#/mentors">相談・メンター窓口</a>
+        <a href="#/events">イベント・セミナー</a>
         <a href="#/data">実データ</a>
         <a href="#/sources">データソース</a>
         <a href="#/about">運用方針</a>
@@ -130,6 +131,7 @@ function renderHome(): void {
     ['補助金・助成金検索', '創業支援制度の分類', '#/support'],
     ['地域別起業情報', '47都道府県の起業情報', '#/regions'],
     ['相談・メンター窓口', '公的な無料相談窓口の案内（投資勧誘は行いません）', '#/mentors'],
+    ['イベント・セミナー', '公的機関の創業セミナー・相談会の案内', '#/events'],
     ['データソース', '公的情報源と利用条件', '#/sources'],
   ];
   for (const [title, text, href] of cards) {
@@ -282,7 +284,15 @@ function daysUntil(end: string | null): number | null {
   return Math.ceil(diff / 86400000);
 }
 
-function subsidyCard(s: Subsidy, fetchedAt: string): HTMLElement {
+const FAVORITES_KEY = 'japan-startup-engine:favorite-subsidies';
+function loadFavorites(): Set<string> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(FAVORITES_KEY) ?? '[]') as string[];
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch { return new Set(); }
+}
+
+function subsidyCard(s: Subsidy, fetchedAt: string, onFavoriteChange?: () => void): HTMLElement {
   const card = el('article', 'card');
   const link = el('a', 'button secondary', '公式ページを開く');
   link.href = s.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
@@ -292,12 +302,24 @@ function subsidyCard(s: Subsidy, fetchedAt: string): HTMLElement {
     : days < 0 ? '締切日を過ぎています（取得時点では受付中。公式ページで確認してください）'
     : days === 0 ? '本日締切（要公式確認）'
     : `締切まであと${days}日${days <= 30 ? '（締切間近）' : ''}`;
+  const favorites = loadFavorites();
+  const favBtn = el('button', 'button secondary', favorites.has(s.id) ? 'お気に入り登録済み（解除）' : 'お気に入りに登録');
+  favBtn.type = 'button';
+  favBtn.setAttribute('aria-pressed', String(favorites.has(s.id)));
+  favBtn.addEventListener('click', () => {
+    const current = loadFavorites();
+    if (current.has(s.id)) current.delete(s.id); else current.add(s.id);
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify([...current]));
+    favBtn.textContent = current.has(s.id) ? 'お気に入り登録済み（解除）' : 'お気に入りに登録';
+    favBtn.setAttribute('aria-pressed', String(current.has(s.id)));
+    onFavoriteChange?.();
+  });
   card.append(el('h3', '', s.title),
     el('p', '', `実施機関：${s.institution ?? '未掲載'}／対象地域：${s.area ?? '未掲載'}／対象従業員数：${s.employees ?? '未掲載'}`),
     el('p', '', `補助上限額：${s.maxLimit === null ? '未掲載' : `${s.maxLimit.toLocaleString()}円`}`),
     el('p', 'meta', `受付：${s.open ? '受付中' : '受付終了・予定'}（${s.start ? s.start.slice(0, 10) : '未掲載'}〜${s.end ? s.end.slice(0, 10) : '未掲載'}）／${deadline}`),
     el('p', 'meta', `検索キーワード：${s.keyword}／出典：Jグランツ／取得日：${fetchedAt}／対象者・適用条件の詳細は公募要領で確認してください`),
-    link);
+    link, favBtn);
   return card;
 }
 
@@ -344,10 +366,14 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
   soonOnly.type = 'checkbox';
   const soonLabel = el('label', '', '締切30日以内のみ');
   soonLabel.prepend(soonOnly);
+  const favOnly = el('input', '');
+  favOnly.type = 'checkbox';
+  const favLabel = el('label', '', 'お気に入りのみ表示（このブラウザ内・非公開）');
+  favLabel.prepend(favOnly);
   const csvBtn = el('button', 'button secondary', '絞り込み結果をCSVで保存（出典付き）');
   csvBtn.type = 'button';
   const controls = el('div', 'row');
-  controls.append(search, areaSelect, keywordSelect, empSelect, sortSelect, openLabel, soonLabel, csvBtn);
+  controls.append(search, areaSelect, keywordSelect, empSelect, sortSelect, openLabel, soonLabel, favLabel, csvBtn);
   const list = el('div', 'card-grid');
   const count = el('p', 'meta');
   const moreBtn = el('button', 'button secondary', 'さらに表示');
@@ -356,8 +382,10 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
   const filteredItems = (): Subsidy[] => {
     const q = search.value.trim();
     const area = areaSelect.value;
+    const favorites = loadFavorites();
     const filtered = data.items.filter((x) =>
-      (!openOnly.checked || x.open)
+      (!favOnly.checked || favorites.has(x.id))
+      && (!openOnly.checked || x.open)
       && (!soonOnly.checked || (x.open && daysUntil(x.end) !== null && daysUntil(x.end)! >= 0 && daysUntil(x.end)! <= 30))
       && (!q || x.title.includes(q))
       && (area === 'すべての地域' || (x.area ?? '').split(' / ').includes(area))
@@ -372,7 +400,7 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
     const filtered = filteredItems();
     count.textContent = `該当${filtered.length.toLocaleString()}件中 ${Math.min(shown, filtered.length).toLocaleString()}件を表示`;
     list.replaceChildren();
-    for (const item of filtered.slice(0, shown)) list.append(subsidyCard(item, data.fetchedAt));
+    for (const item of filtered.slice(0, shown)) list.append(subsidyCard(item, data.fetchedAt, () => { if (favOnly.checked) draw(); }));
     if (!list.children.length) list.append(el('p', '', '該当する制度がありません。条件を変えてお試しください。'));
     moreBtn.style.display = filtered.length > shown ? '' : 'none';
   };
@@ -381,6 +409,7 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
   for (const c of [areaSelect, keywordSelect, empSelect, sortSelect]) c.addEventListener('change', reset);
   openOnly.addEventListener('change', reset);
   soonOnly.addEventListener('change', reset);
+  favOnly.addEventListener('change', reset);
   csvBtn.addEventListener('click', () => {
     const esc = (v: string | number | null | undefined): string => `"${String(v ?? '').replaceAll('"', '""')}"`;
     const rows = [['制度名', '実施機関', '対象地域', '対象従業員数', '補助上限額（円）', '受付開始', '受付終了', '受付状況（取得日時点）', '出典', '取得日', '公式URL'].map(esc).join(',')];
@@ -443,6 +472,28 @@ function renderMentors(): void {
   const regionLink = el('a', 'button secondary', '地域別の窓口を見る');
   regionLink.href = '#/regions';
   page.append(grid, regionLink);
+  root.replaceChildren(page);
+}
+
+const EVENT_CARDS: InfoCard[] = [
+  { title: 'J-Net21 セミナー・イベント検索（起業・創業）', overview: '中小機構が国・県等の公表資料から収集したセミナー・イベントを、カテゴリ「セミナー・イベント」・分野「起業・創業」で検索できます。募集を締め切っている場合があるため、申込前に実施機関へ確認してください。', confirmed: '2026-12-22確認時点で起業・創業分野のセミナー・イベントが155件掲載されていたこと。掲載情報は募集終了の場合がある旨の注意書きがあること。', sourceName: 'J-Net21（中小機構）支援情報ヘッドライン', sourceUrl: 'https://j-net21.smrj.go.jp/snavi2/results.php?search_exec=1&category=1&field%5B0%5D=9' },
+  { title: '創業支援セミナー「創業計画書のつくり方」と「創業期の税務との向き合い方」（2027年1月25日・オンライン）', overview: '東海4県（愛知県・岐阜県・静岡県・三重県）で創業を考えている方、創業に興味・関心がある方が対象。Zoomによる無料オンラインセミナー（定員50人、申込締切2027年1月22日）。', confirmed: '開催日時2027年1月25日18:00〜19:30、参加費無料、主催は名古屋税理士会・東海税理士会・日本政策金融公庫であること。', sourceName: '日本政策金融公庫（日本公庫ダイレクト）セミナー申込', sourceUrl: 'https://direct.jfc.go.jp/w112_SeminarApply?id=6a6583dc-e114-48c4-a861-abc9dfae5a41' },
+  { title: '創業前のいま知りたい資金調達のリアル（2027年1月8日・ハイブリッド）', overview: '創業融資の基本と審査の視点等を解説するセミナー。会場はStartup Hub Tokyo 丸の内とZoom、参加費無料（オンライン制限なし、現地30名）。融資の実行を保証するものではありません。', confirmed: '開催日時2027年1月8日19:00〜21:15、参加費無料、申込締切2027年1月8日08:00であること。', sourceName: '日本政策金融公庫（日本公庫ダイレクト）セミナー申込', sourceUrl: 'https://direct.jfc.go.jp/w112_SeminarApply?id=e33d5fc6-9631-4d8f-9457-c61098f4b6ef' },
+  { title: '実践シリーズ！創業計画書作成セミナー＜資金・収支計画編＞（2027年1月28日・オンライン）', overview: '神戸市特定創業支援等事業の対象セミナー。Zoomオンライン開催、定員30人、参加費無料。対象者・適用条件の詳細は公式ページで確認してください。', confirmed: '開催日時2027年1月28日18:00〜19:30、参加費無料、申込締切2027年1月26日23:45であること。', sourceName: '日本政策金融公庫（日本公庫ダイレクト）セミナー申込', sourceUrl: 'https://direct.jfc.go.jp/w112_SeminarApply?id=48e3bddd-a952-413f-99e4-fad3577a8da6' },
+];
+
+function renderEvents(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', 'イベント・セミナー'), notice(),
+    el('p', '', '公的機関が公表する創業セミナー・相談会を案内します。開催日時・対象者・定員・申込締切は変更や募集終了の場合があるため、申込前に必ず公式ページで確認してください。参加費が無料と確認できたものだけを「無料」と表示します。'));
+  const grid = el('div', 'card-grid');
+  for (const item of EVENT_CARDS) {
+    const card = infoCard(item);
+    const meta = card.querySelector('.meta');
+    if (meta) meta.textContent = (meta.textContent ?? '').replace('確認日：2026-12-20', '確認日：2026-12-22');
+    grid.append(card);
+  }
+  page.append(grid);
   root.replaceChildren(page);
 }
 
@@ -556,6 +607,7 @@ function route(): void {
   else if (hash.startsWith('#/regions')) renderRegions();
   else if (hash.startsWith('#/data')) void renderData();
   else if (hash.startsWith('#/mentors')) renderMentors();
+  else if (hash.startsWith('#/events')) renderEvents();
   else if (hash.startsWith('#/sources')) renderSources();
   else if (hash.startsWith('#/about')) renderAbout();
   else renderHome();

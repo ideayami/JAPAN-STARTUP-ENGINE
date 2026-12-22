@@ -40,3 +40,11 @@ test('支援制度の実施機関・締切30日以内・CSV保存がある', () 
   assert.match(main, /締切30日以内のみ/);
   assert.match(main, /絞り込み結果をCSVで保存（出典付き）/);
 });
+
+test('お気に入り保存とイベント・セミナー案内がある', () => {
+  assert.match(main, /お気に入りのみ表示/);
+  assert.match(main, /favorite-subsidies/);
+  assert.match(main, /イベント・セミナー/);
+  assert.match(main, /j-net21\.smrj\.go\.jp\/snavi2\/results\.php/);
+  assert.match(main, /direct\.jfc\.go\.jp\/w112_SeminarApply/);
+});
