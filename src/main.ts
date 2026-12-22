@@ -243,6 +243,36 @@ function renderPlan(): void {
     message.textContent = '保存しました（このブラウザ内・非公開）。';
   });
   page.append(form);
+  const checkKey = 'japan-startup-engine:plan-checks';
+  const CHECKS = [
+    '解決する課題と想定顧客を具体的に書いた',
+    '市場規模・売上見通しは根拠データと仮説を区別して書いた',
+    '必要な資金と調達方法の合計が一致している',
+    '売上高の計算根拠（単価×数量など）を書いた',
+    '販売先・仕入先・外注先と回収・支払条件を整理した',
+    '開業・設立の届出先と期限を確認した',
+    '公的な無料相談窓口（よろず支援拠点等）で相談する予定を立てた',
+  ];
+  let checked: boolean[] = [];
+  try { const p = JSON.parse(localStorage.getItem(checkKey) ?? '[]') as boolean[]; checked = Array.isArray(p) ? p : []; } catch { checked = []; }
+  const checkCard = el('div', 'card');
+  checkCard.append(el('h2', '', '事業計画の自己点検チェック（このブラウザ内・非公開）'),
+    el('p', 'meta', '創業計画書で整理が求められる項目をもとにした自己点検です。チェックの有無で融資・補助金の採択や事業成功を保証するものではありません。出典：日本政策金融公庫「創業融資のご案内」・創業計画書様式（https://www.jfc.go.jp/n/finance/search/01_sinkikaigyou_m.html）'));
+  const progress = el('p', 'meta');
+  const drawProgress = (): void => { progress.textContent = `点検済み ${checked.filter(Boolean).length}／${CHECKS.length} 項目`; };
+  CHECKS.forEach((label, i) => {
+    const box = el('input', ''); box.type = 'checkbox'; box.checked = !!checked[i];
+    box.addEventListener('change', () => {
+      checked[i] = box.checked;
+      localStorage.setItem(checkKey, JSON.stringify(checked));
+      drawProgress();
+    });
+    const row = el('label', 'row'); row.append(box, el('span', '', label));
+    checkCard.append(row);
+  });
+  drawProgress();
+  checkCard.append(progress);
+  page.append(checkCard);
   root.replaceChildren(page);
 }
 
@@ -353,6 +383,11 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
   for (const e of ['すべての従業員数', ...Array.from(new Set(data.items.map((x) => x.employees).filter((x): x is string => !!x))).sort()]) {
     const opt = el('option', '', e); opt.value = e; empSelect.append(opt);
   }
+  const limitSelect = el('select', 'input');
+  limitSelect.setAttribute('aria-label', '補助上限額を選択');
+  for (const [v, label] of [['0', '補助上限額：すべて'], ['1000000', '補助上限額100万円以上'], ['5000000', '補助上限額500万円以上'], ['10000000', '補助上限額1,000万円以上']] as Array<[string, string]>) {
+    const opt = el('option', '', label); opt.value = v; limitSelect.append(opt);
+  }
   const sortSelect = el('select', 'input');
   sortSelect.setAttribute('aria-label', '並び順を選択');
   for (const [v, label] of [['deadline', '締切が近い順'], ['limit', '補助上限額が高い順'], ['start', '受付開始が新しい順']] as Array<[string, string]>) {
@@ -372,8 +407,10 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
   favLabel.prepend(favOnly);
   const csvBtn = el('button', 'button secondary', '絞り込み結果をCSVで保存（出典付き）');
   csvBtn.type = 'button';
+  const clearBtn = el('button', 'button secondary', '条件をクリア');
+  clearBtn.type = 'button';
   const controls = el('div', 'row');
-  controls.append(search, areaSelect, keywordSelect, empSelect, sortSelect, openLabel, soonLabel, favLabel, csvBtn);
+  controls.append(search, areaSelect, keywordSelect, empSelect, limitSelect, sortSelect, openLabel, soonLabel, favLabel, csvBtn, clearBtn);
   const list = el('div', 'card-grid');
   const count = el('p', 'meta');
   const moreBtn = el('button', 'button secondary', 'さらに表示');
@@ -390,6 +427,7 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
       && (!q || x.title.includes(q))
       && (area === 'すべての地域' || (x.area ?? '').split(' / ').includes(area))
       && (keywordSelect.value === 'すべての分類' || x.keyword === keywordSelect.value)
+      && (Number(limitSelect.value) === 0 || (x.maxLimit !== null && x.maxLimit >= Number(limitSelect.value)))
       && (empSelect.value === 'すべての従業員数' || x.employees === empSelect.value));
     if (sortSelect.value === 'limit') filtered.sort((a, b) => (b.maxLimit ?? -1) - (a.maxLimit ?? -1));
     else if (sortSelect.value === 'start') filtered.sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''));
@@ -398,7 +436,7 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
   };
   const draw = (): void => {
     const filtered = filteredItems();
-    count.textContent = `該当${filtered.length.toLocaleString()}件中 ${Math.min(shown, filtered.length).toLocaleString()}件を表示`;
+    count.textContent = `該当${filtered.length.toLocaleString()}件中 ${Math.min(shown, filtered.length).toLocaleString()}件を表示${Number(limitSelect.value) > 0 ? '（補助上限額が未掲載の制度は除外しています）' : ''}`;
     list.replaceChildren();
     for (const item of filtered.slice(0, shown)) list.append(subsidyCard(item, data.fetchedAt, () => { if (favOnly.checked) draw(); }));
     if (!list.children.length) list.append(el('p', '', '該当する制度がありません。条件を変えてお試しください。'));
@@ -406,7 +444,12 @@ async function loadSubsidies(section: HTMLElement, status: HTMLElement): Promise
   };
   const reset = (): void => { shown = 30; draw(); };
   search.addEventListener('input', reset);
-  for (const c of [areaSelect, keywordSelect, empSelect, sortSelect]) c.addEventListener('change', reset);
+  for (const c of [areaSelect, keywordSelect, empSelect, limitSelect, sortSelect]) c.addEventListener('change', reset);
+  clearBtn.addEventListener('click', () => {
+    search.value = ''; areaSelect.value = 'すべての地域'; keywordSelect.value = 'すべての分類';
+    empSelect.value = 'すべての従業員数'; limitSelect.value = '0'; sortSelect.value = 'deadline';
+    openOnly.checked = true; soonOnly.checked = false; favOnly.checked = false; reset();
+  });
   openOnly.addEventListener('change', reset);
   soonOnly.addEventListener('change', reset);
   favOnly.addEventListener('change', reset);
